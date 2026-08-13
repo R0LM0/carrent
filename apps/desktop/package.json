@@ -49,6 +49,7 @@
   "build": {
     "appId": "com.carrent.desktop",
     "productName": "Carrent",
+    "npmRebuild": false,
     "protocols": [
       {
         "name": "Carrent",
@@ -97,6 +98,19 @@
           "path": "/Applications"
         }
       ]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Carrent"
     }
   }
 }
