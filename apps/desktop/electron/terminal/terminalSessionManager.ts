@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isAbsolute } from "node:path";
 
 import {
   MAX_TERMINAL_INPUT_BYTES,
@@ -59,6 +60,7 @@ type Dependencies = {
   pty: PtyAdapter;
   emit: (ownerId: number, event: TerminalEvent) => void;
   env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
   fallbackShell?: string;
   isExecutable?: (path: string) => boolean;
   createId?: () => string;
@@ -162,7 +164,8 @@ export function createTerminalSessionManager({
   pty,
   emit,
   env = process.env,
-  fallbackShell = "/bin/zsh",
+  platform = process.platform,
+  fallbackShell = platform === "win32" ? (env.COMSPEC ?? "cmd.exe") : "/bin/zsh",
   isExecutable = () => true,
   createId = randomUUID,
   browserEnvironment,
@@ -310,7 +313,7 @@ export function createTerminalSessionManager({
     create(input: CreateInput) {
       const projectId = requireProjectId(input.projectId);
       subscribers(projectId).add(input.ownerId);
-      if (!input.workingDirectory.startsWith("/")) {
+      if (!isAbsolute(input.workingDirectory)) {
         throw new Error("Project Working Directory must be absolute.");
       }
       if (input.ensureFirst) {
@@ -319,7 +322,7 @@ export function createTerminalSessionManager({
         if (first) return first;
       }
       const shell =
-        typeof env.SHELL === "string" && env.SHELL.startsWith("/") && isExecutable(env.SHELL)
+        typeof env.SHELL === "string" && isAbsolute(env.SHELL) && isExecutable(env.SHELL)
           ? env.SHELL
           : fallbackShell;
       const existingCount = list(input.ownerId, projectId).length;
@@ -344,7 +347,7 @@ export function createTerminalSessionManager({
           integration = undefined;
         }
       }
-      const process = pty.spawn(shell, ["-l", "-i"], {
+      const process = pty.spawn(shell, platform === "win32" ? [] : ["-l", "-i"], {
         cwd: input.workingDirectory,
         cols: 80,
         rows: 24,

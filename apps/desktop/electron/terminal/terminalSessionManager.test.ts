@@ -59,6 +59,7 @@ function setup(shell = "/bin/zsh") {
     },
     emit: (ownerId, event) => events.push({ ownerId, ...event }),
     env: { SHELL: shell, PATH: "/opt/bin", TERM_PROGRAM: "old" },
+    platform: "linux",
     fallbackShell: "/bin/zsh",
     isExecutable: (path) => path === "/bin/zsh",
     createId: (() => {
@@ -67,6 +68,27 @@ function setup(shell = "/bin/zsh") {
     })(),
   });
   return { manager, processes, starts, events };
+}
+
+function setupWindows(env: NodeJS.ProcessEnv = {}) {
+  const starts: Parameters<PtyAdapter["spawn"]>[] = [];
+  const manager = createTerminalSessionManager({
+    pty: {
+      spawn(...args) {
+        starts.push(args);
+        return new FakePty();
+      },
+    },
+    emit: () => {},
+    env: { PATH: "C:\\Windows\\System32", ...env },
+    platform: "win32",
+    isExecutable: () => true,
+    createId: (() => {
+      let next = 0;
+      return () => `terminal-${++next}`;
+    })(),
+  });
+  return { manager, starts };
 }
 
 describe("TerminalSessionManager", () => {
@@ -430,6 +452,42 @@ describe("TerminalSessionManager", () => {
       terminalId: tabs[1].id,
       title: "remote host",
     });
+  });
+
+  it("spawns %COMSPEC% without Unix login flags on Windows", () => {
+    const { manager, starts } = setupWindows({
+      COMSPEC: "C:\\Windows\\System32\\cmd.exe",
+    });
+
+    const tab = manager.create({
+      ownerId: 7,
+      projectId: "project-1",
+      projectName: "Carrent",
+      workingDirectory: "D:\\work\\carrent",
+      enhancedCompletion: false,
+    });
+
+    expect(tab.status).toBe("running");
+    expect(starts).toHaveLength(1);
+    expect(starts[0][0]).toBe("C:\\Windows\\System32\\cmd.exe");
+    expect(starts[0][1]).toEqual([]);
+    expect(starts[0][2].cwd).toBe("D:\\work\\carrent");
+  });
+
+  it("falls back to cmd.exe on Windows when COMSPEC is not set", () => {
+    const { manager, starts } = setupWindows();
+
+    manager.create({
+      ownerId: 7,
+      projectId: "project-1",
+      projectName: "Carrent",
+      workingDirectory: "C:\\repo",
+      enhancedCompletion: false,
+    });
+
+    expect(starts).toHaveLength(1);
+    expect(starts[0][0]).toBe("cmd.exe");
+    expect(starts[0][1]).toEqual([]);
   });
 });
 
